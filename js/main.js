@@ -107,16 +107,21 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
   // Frames are packed 8 to a sheet (2 across, 4 down, 1440 x 810 each).
   // Only sheets near the current scroll position stay decoded: Safari keeps every decoded image in memory,
   // and all 115 sheets at once (about 4 GB) make it blank or reload the page.
-  const PER=8,NB=Math.ceil(FRAMES/PER),live=new Map(),KEEP=MOBILE?2:4;
+  const PER=8,NB=Math.ceil(FRAMES/PER),live=new Map(),KEEP=MOBILE?3:4;
   const src=b=>window.SHEETS?window.SHEETS[b]:'sheets/s'+String(b).padStart(3,'0')+'.webp';
   let drawn=false,failed=0,okN=0,drawErr='';
   const bump=()=>{const l=$('loading');if(l&&!l.dataset.err){if(drawn)l.remove();else l.textContent='Loading the robot\u2026'+(MOBILE?'':' '+Math.round(loaded/FRAMES*100)+'%');}lastKey='';ask();};
   setTimeout(()=>{if(!drawn)window.__diag('No frames drawn. Sheets loaded: '+okN+', failed: '+failed+', waiting: '+(live.size-okN)+'. '+(drawErr?'Draw error: '+drawErr+'. ':'')+(window.__err?'First error: '+window.__err+'. ':'')+'Source: '+(window.SHEETS?'built-in':location.protocol));},12000);
   // warm the browser cache once (web only), so sheets decode instantly later
-  if(location.protocol.startsWith('http')&&!window.SHEETS&&!MOBILE){let q=0,done=0;const next=()=>{if(q>=NB)return;const b=q++;fetch(src(b)).then(r=>r.blob()).catch(()=>{}).finally(()=>{done++;loaded=Math.round(done/NB*FRAMES);bump();next();});};next();next();next();}
-  else{loaded=FRAMES;}
+  let warmed=false;const warm=()=>{if(warmed)return;warmed=true;
+    if(!(location.protocol.startsWith('http')&&!window.SHEETS)){loaded=FRAMES;return;}
+    let q=0,done=0;const next=()=>{if(q>=NB)return;const b=q++;fetch(src(b)).then(r=>r.blob()).catch(()=>{}).finally(()=>{done++;loaded=Math.round(done/NB*FRAMES);bump();next();});};
+    next();next();if(!MOBILE)next();};
+  if(!MOBILE)warm();
   function want(b){if(b<0||b>=NB||live.has(b))return;const im=new Image();im.decoding='async';const e={im,ok:false};live.set(b,e);im.onload=()=>{okN++;e.ok=true;lastKey='';ask();};im.onerror=()=>{failed++;live.delete(b);};im.src=src(b);}
-  function keepAround(fi){const c=Math.floor(fi/PER);want(c);want(c+1);if(MOBILE){want(c-1);}else for(let d=1;d<=2;d++){want(c+d);want(c-d);}
+  let lastC=0,dir=1;
+  function keepAround(fi){const c=Math.floor(fi/PER);if(c!==lastC){dir=c>lastC?1:-1;lastC=c;}
+    want(c);if(MOBILE){want(c+dir);want(c+2*dir);want(c-dir);}else for(let d=1;d<=2;d++){want(c+d);want(c-d);}
     for(const [b,e] of live){if(Math.abs(b-c)>KEEP){e.im.onload=null;e.im.removeAttribute('src');live.delete(b);}}}
   const pump=()=>{keepAround(0);bump();};
   const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),seg=(p,a,b)=>clamp((p-a)/(b-a)),ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,lerp=(a,b,t)=>a+(b-a)*t;
@@ -127,7 +132,7 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
     const ox=Math.min(0,Math.max(cw-w,cw/2-w*fx)),oy=(ch-h)/2;view={s,ox,oy};
     keepAround(i);let k=-1;for(let d=0;d<FRAMES&&k<0;d++){for(const j of [i-d,i+d]){if(j<0||j>=FRAMES)continue;const e=live.get(Math.floor(j/PER));if(e&&e.ok){k=j;break;}}}
     if(k<0)return;const e={im:live.get(Math.floor(k/PER)).im,k:k%PER};const key=k+'|'+cw+'|'+ox.toFixed(1);if(key===lastKey)return;lastKey=key;
-    const d=rcv.width/cw;try{ctx.drawImage(e.im,(e.k%2)*1440,Math.floor(e.k/2)*810,1440,810,ox*d,oy*d,w*d,h*d);}catch(err){drawErr=String(err&&err.message||err);lastKey='';return;}if(!drawn){drawn=true;bump();}
+    const d=rcv.width/cw;try{ctx.drawImage(e.im,(e.k%2)*1440,Math.floor(e.k/2)*810,1440,810,ox*d,oy*d,w*d,h*d);}catch(err){drawErr=String(err&&err.message||err);lastKey='';return;}if(!drawn){drawn=true;bump();if(MOBILE){warm();setTimeout(()=>wake(scr),1200);setTimeout(()=>wake(bk),2400);}}
   }
   const O=(el,v)=>{el.style.opacity=v;el.style.visibility=v<=.002?'hidden':'visible';el.classList.toggle('vis',v>.5);};
   // place an overlay of design size (dw x dh) onto a frame rectangle, or onto a readable card on phones
@@ -149,7 +154,8 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
     const wv=seg(p,.08,.12)*W.length;W.forEach((w,i)=>w.classList.toggle('on',i<wv));
     if(narrow){O(ytx,seg(p,.185,.2)*(1-seg(p,.222,.229)));O(aw,seg(p,.226,.232)*(1-seg(p,.25,.258)));awS.forEach((a,i)=>a.classList.toggle('on',p>.227+i*.003));}else{O(ytx,seg(p,.185,.2)*(1-seg(p,.245,.258)));O(aw,seg(p,.19,.2)*(1-seg(p,.245,.258)));awS.forEach((a,i)=>a.classList.toggle('on',p>.195+i*.007));}
     // start loading each section's media shortly before the story reaches it
-    if(f>=360)wake(coop);if(p>=P_PROJ0-.03)wake(scr);if(p>=P_BOOK0-.03)wake(bk);
+    // (phones only: on computers everything starts loading straight away, as before)
+    if(MOBILE){if(f>=290)wake(coop);if(f>=394)wake(scr);if(p>=P_PROJ0)wake(bk);}
     // co-op cards at the job stops
     let ci=-1;STOPS.forEach((s,i)=>{if(i<JOBS.length&&f>=s[0]-6&&f<=s[1]+10)ci=i;});
     const inCity=f>=384&&f<=STOPS[JOBS.length-1][1]+14;O(ctitle,inCity?1:0);O(coop,ci>=0?1:0);
@@ -200,5 +206,6 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
   const GO={edu:.215,work:pAtFrame(394)+.004,proj:P_PROJ0+.006,res:P_BOOK0+.015,contact:.995};
   document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const h=story.offsetHeight-innerHeight;window.scrollTo({top:story.offsetTop+h*GO[b.dataset.go],behavior:'smooth'});}));
   hint.addEventListener('click',()=>{const h=story.offsetHeight-innerHeight;window.scrollTo({top:story.offsetTop+h*.11,behavior:'smooth'});});
+  if(!MOBILE){wake(coop);wake(scr);wake(bk);}
   sizeCanvas();pump();run();layoutAll();document.fonts&&document.fonts.ready.then(layoutAll);
 }catch(err){var st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | ');window.__err=(err&&err.message||String(err))+(st?' ['+st+']':'');window.__diag('Error: '+window.__err);}})();
