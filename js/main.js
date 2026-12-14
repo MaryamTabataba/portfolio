@@ -6,6 +6,8 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
 
 (function(){try{
   const {INTRO,EDU,WORK,JOBS,STOPS,PROJECTS,PAGES,FOOTER}=window.SITE;
+  // phones and tablets: fewer frames kept in memory, no background download of every frame, lighter canvas
+  const MOBILE=matchMedia('(max-width:820px), (pointer:coarse)').matches;
 
   // ---------- where things sit in the 1600 x 900 rendered frames ----------
   const SCREEN={x:107,y:21,w:1385,h:818};                 // monitor screen, frame 760
@@ -22,8 +24,8 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
 
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const one=m=>m.src?(m.type==='video'
-      ?`<figure class="media filled vid" data-ar="${esc(m.ratio)}"><div class="vw"><video src="${esc(encodeURI(m.src))}#t=0.1" playsinline preload="metadata" aria-label="${esc(m.label)}"></video><button type="button" class="play" aria-label="Play video: ${esc(m.label)}"></button></div>${m.cap?`<figcaption>${esc(m.cap)}</figcaption>`:''}</figure>`
-      :`<figure class="media filled" data-ar="${esc(m.ratio)}"><img src="${esc(encodeURI(m.src))}" alt="${esc(m.label)}" loading="lazy" decoding="async"><figcaption>${esc(m.cap||m.label)}</figcaption></figure>`)
+      ?`<figure class="media filled vid" data-ar="${esc(m.ratio)}"><div class="vw"><video data-src="${esc(encodeURI(m.src))}#t=0.1" playsinline preload="none" aria-label="${esc(m.label)}"></video><button type="button" class="play" aria-label="Play video: ${esc(m.label)}"></button></div>${m.cap?`<figcaption>${esc(m.cap)}</figcaption>`:''}</figure>`
+      :`<figure class="media filled" data-ar="${esc(m.ratio)}"><img data-src="${esc(encodeURI(m.src))}" alt="${esc(m.label)}" decoding="async"><figcaption>${esc(m.cap||m.label)}</figcaption></figure>`)
     :`<figure class="media" style="aspect-ratio:${esc(m.ratio)}"><input type="file" accept="${m.type==='video'?'video/*':'image/*'}" aria-label="Preview a file for: ${esc(m.label)}"><div class="ph"><span class="ico ${m.type==='video'?'video':'photo'}"></span><b>${esc(m.label)}</b><small>${m.type==='video'?'Video':'Photo'} · ${esc(m.ratio.replace('/',':'))} · click to preview</small></div></figure>`;
   // one asset, or a gallery that keeps every asset of a project in view
   const media=m=>Array.isArray(m)?`<div class="gal g${m.length}">${m.map(one).join('')}</div>`:one(m);
@@ -41,10 +43,15 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
   const left=pg=>`<h3>${esc(pg.t)}</h3><div class="meta">${esc(pg.meta)}</div>${pg.au?`<div class="au">${esc(pg.au)}</div>`:''}<ul>${pg.li.filter(Boolean).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
   const tail=u=>String(u||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,'');
   const crow=(name,val,href,shown)=>`<div><dt>${name}</dt><dd>${val?`<a href="${esc(href)}" target="_blank" rel="noopener">${esc(shown)}</a>`:'<span class="blank">Coming soon</span>'}</dd></div>`;
-  const right=pg=>pg.contact?`<h3 class="ch">Contact Me</h3><dl class="ct">${crow('Email',pg.contact.email,'mailto:'+pg.contact.email,pg.contact.email)}${crow('LinkedIn',pg.contact.linkedin,pg.contact.linkedin,tail(pg.contact.linkedin).replace(/^linkedin\.com\//,''))}${crow('GitHub',pg.contact.github,pg.contact.github,tail(pg.contact.github).replace(/^github\.com\//,''))}</dl><div class="cbtns">${pg.contact.email?`<a class="rbtn" href="mailto:${esc(pg.contact.email)}">Email me</a>`:''}${pg.contact.resume?`<a class="rbtn o" href="${esc(pg.contact.resume)}" target="_blank" rel="noopener">Download my resume</a>`:''}</div>`:`${pg.m?media(pg.m):''}${pg.nums?`<div class="nums">${pg.nums.map(n=>`<div><strong>${esc(n[0])}</strong><span>${esc(n[1])}</span></div>`).join('')}</div>`:''}`;
-  const N=PAGES.length;
+  const right=pg=>pg.contact?`<h3 class="ch">Contact Me</h3><dl class="ct">${crow('Email',pg.contact.email,'mailto:'+pg.contact.email,pg.contact.email)}${crow('LinkedIn',pg.contact.linkedin,pg.contact.linkedin,tail(pg.contact.linkedin).replace(/^linkedin\.com\//,'').slice(0, -10))}${crow('GitHub',pg.contact.github,pg.contact.github,tail(pg.contact.github).replace(/^github\.com\//,''))}</dl><div class="cbtns">${pg.contact.email?`<a class="rbtn" href="mailto:${esc(pg.contact.email)}">Email me</a>`:''}${pg.contact.resume?`<a class="rbtn o" href="${esc(pg.contact.resume)}" target="_blank" rel="noopener">Download my resume</a>`:''}</div>`:`${pg.m?media(pg.m):''}${pg.nums?`<div class="nums">${pg.nums.map(n=>`<div><strong>${esc(n[0])}</strong><span>${esc(n[1])}</span></div>`).join('')}</div>`:''}`;
+  // lay the book out page by page: an entry with nothing for its right page (no photo, numbers or contact)
+  // lets the next entry start on that page instead, so the book has no empty pages
+  const hasRight=pg=>!!(pg.contact||pg.m||pg.nums);
+  const SHEETS_=[];PAGES.forEach(pg=>{SHEETS_.push(left(pg));if(hasRight(pg))SHEETS_.push(right(pg));});
+  if(SHEETS_.length%2)SHEETS_.push('');
+  const N=SHEETS_.length/2;
   $('foot').textContent=FOOTER;
-  $('bk').innerHTML=PAGES.map((pg,j)=>`<div class="page l" data-j="${j}" style="z-index:${10+j}">${left(pg)}<div class="n">${j*2+1}</div></div><div class="page r" data-j="${j}" style="z-index:${10+N-j}">${right(pg)}<div class="n">${j*2+2}</div></div>`).join('');
+  $('bk').innerHTML=Array.from({length:N},(_,j)=>`<div class="page l" data-j="${j}" style="z-index:${10+j}">${SHEETS_[j*2]}<div class="n">${j*2+1}</div></div><div class="page r" data-j="${j}" style="z-index:${10+N-j}">${SHEETS_[j*2+1]}<div class="n">${j*2+2}</div></div>`).join('');
   document.querySelectorAll('[data-media]').forEach(el=>{try{el.innerHTML=media(JSON.parse(el.dataset.media));}catch(e){}});
   // click to play: native controls appear once the video has started
   document.addEventListener('click',e=>{const b=e.target.closest('.media .play');if(!b)return;const v=b.parentElement.querySelector('video');
@@ -68,11 +75,16 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
     rows.forEach((r,i)=>r.forEach((f,j)=>{const el=f.querySelector('img,video');if(el)el.style.height=hs[i]+'px';f.style.width=Math.floor(ars[i][j]*hs[i])+'px';}));
   }
   const layoutAll=()=>document.querySelectorAll('.gal').forEach(layoutGal);
+  // load a section's photos and videos only when the story gets close to it (skips media hidden on phones)
+  const woken=new Set();
+  const wake=sec=>{if(woken.has(sec))return;woken.add(sec);
+    sec.querySelectorAll('[data-src]').forEach(el=>{const f=el.closest('.media');if(f&&f.offsetParent===null&&getComputedStyle(f).display==='none'){woken.delete(sec);return;}
+      if(el.tagName==='VIDEO')el.preload='metadata';el.src=el.dataset.src;el.removeAttribute('data-src');});};
   // iPhone photos saved as .jpg are often HEIC, which Chrome can't show: convert them in the browser, or hide the frame
   let heicLib=null;
   const loadHeic=()=>heicLib||(heicLib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';sc.onload=()=>ok(window.heic2any);sc.onerror=no;document.head.appendChild(sc);}));
   const giveUp=f=>{if(f.classList.contains('broken'))return;f.classList.add('broken');const el=f.querySelector('img,video');
-    const name=decodeURI((el.getAttribute('src')||'').split('#')[0]);el.removeAttribute('src');
+    const name=decodeURI((el.getAttribute('src')||el.dataset.src||'').split('#')[0]);el.removeAttribute('src');
     const n=document.createElement('div');n.className='miss';n.innerHTML='<b>Couldn\u2019t open this file</b><small></small>';n.querySelector('small').textContent=name;f.appendChild(n);};
   document.querySelectorAll('.media.filled img').forEach(im=>{
     im.addEventListener('load',()=>{const g=im.closest('.gal');if(g)layoutGal(g);});
@@ -95,21 +107,21 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
   // Frames are packed 8 to a sheet (2 across, 4 down, 1440 x 810 each).
   // Only sheets near the current scroll position stay decoded: Safari keeps every decoded image in memory,
   // and all 115 sheets at once (about 4 GB) make it blank or reload the page.
-  const PER=8,NB=Math.ceil(FRAMES/PER),live=new Map(),KEEP=4;
+  const PER=8,NB=Math.ceil(FRAMES/PER),live=new Map(),KEEP=MOBILE?2:4;
   const src=b=>window.SHEETS?window.SHEETS[b]:'sheets/s'+String(b).padStart(3,'0')+'.webp';
   let drawn=false,failed=0,okN=0,drawErr='';
-  const bump=()=>{const l=$('loading');if(l&&!l.dataset.err){if(drawn)l.remove();else l.textContent='Loading the robot\u2026 '+Math.round(loaded/FRAMES*100)+'%';}lastKey='';ask();};
+  const bump=()=>{const l=$('loading');if(l&&!l.dataset.err){if(drawn)l.remove();else l.textContent='Loading the robot\u2026'+(MOBILE?'':' '+Math.round(loaded/FRAMES*100)+'%');}lastKey='';ask();};
   setTimeout(()=>{if(!drawn)window.__diag('No frames drawn. Sheets loaded: '+okN+', failed: '+failed+', waiting: '+(live.size-okN)+'. '+(drawErr?'Draw error: '+drawErr+'. ':'')+(window.__err?'First error: '+window.__err+'. ':'')+'Source: '+(window.SHEETS?'built-in':location.protocol));},12000);
   // warm the browser cache once (web only), so sheets decode instantly later
-  if(location.protocol.startsWith('http')&&!window.SHEETS){let q=0,done=0;const next=()=>{if(q>=NB)return;const b=q++;fetch(src(b)).then(r=>r.blob()).catch(()=>{}).finally(()=>{done++;loaded=Math.round(done/NB*FRAMES);bump();next();});};next();next();next();}
+  if(location.protocol.startsWith('http')&&!window.SHEETS&&!MOBILE){let q=0,done=0;const next=()=>{if(q>=NB)return;const b=q++;fetch(src(b)).then(r=>r.blob()).catch(()=>{}).finally(()=>{done++;loaded=Math.round(done/NB*FRAMES);bump();next();});};next();next();next();}
   else{loaded=FRAMES;}
   function want(b){if(b<0||b>=NB||live.has(b))return;const im=new Image();im.decoding='async';const e={im,ok:false};live.set(b,e);im.onload=()=>{okN++;e.ok=true;lastKey='';ask();};im.onerror=()=>{failed++;live.delete(b);};im.src=src(b);}
-  function keepAround(fi){const c=Math.floor(fi/PER);want(c);for(let d=1;d<=2;d++){want(c+d);want(c-d);}
+  function keepAround(fi){const c=Math.floor(fi/PER);want(c);want(c+1);if(MOBILE){want(c-1);}else for(let d=1;d<=2;d++){want(c+d);want(c-d);}
     for(const [b,e] of live){if(Math.abs(b-c)>KEEP){e.im.onload=null;e.im.removeAttribute('src');live.delete(b);}}}
   const pump=()=>{keepAround(0);bump();};
   const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),seg=(p,a,b)=>clamp((p-a)/(b-a)),ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,lerp=(a,b,t)=>a+(b-a)*t;
   let view={s:1,ox:0,oy:0};       // frame pixel -> stage CSS pixel
-  const sizeCanvas=()=>{const d=Math.min(2,devicePixelRatio||1);rcv.width=Math.round(rcv.clientWidth*d);rcv.height=Math.round(rcv.clientHeight*d);lastKey='';};
+  const sizeCanvas=()=>{const d=Math.min(MOBILE?1.5:2,devicePixelRatio||1);rcv.width=Math.round(rcv.clientWidth*d);rcv.height=Math.round(rcv.clientHeight*d);lastKey='';};
   function drawFrame(i,fx){
     const cw=rcv.clientWidth,ch=rcv.clientHeight,s=Math.max(cw/1600,ch/900),w=1600*s,h=900*s;
     const ox=Math.min(0,Math.max(cw-w,cw/2-w*fx)),oy=(ch-h)/2;view={s,ox,oy};
@@ -136,6 +148,8 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
     O(intro,seg(p,.07,.085)*(1-seg(p,.135,.145)));
     const wv=seg(p,.08,.12)*W.length;W.forEach((w,i)=>w.classList.toggle('on',i<wv));
     if(narrow){O(ytx,seg(p,.185,.2)*(1-seg(p,.222,.229)));O(aw,seg(p,.226,.232)*(1-seg(p,.25,.258)));awS.forEach((a,i)=>a.classList.toggle('on',p>.227+i*.003));}else{O(ytx,seg(p,.185,.2)*(1-seg(p,.245,.258)));O(aw,seg(p,.19,.2)*(1-seg(p,.245,.258)));awS.forEach((a,i)=>a.classList.toggle('on',p>.195+i*.007));}
+    // start loading each section's media shortly before the story reaches it
+    if(f>=360)wake(coop);if(p>=P_PROJ0-.03)wake(scr);if(p>=P_BOOK0-.03)wake(bk);
     // co-op cards at the job stops
     let ci=-1;STOPS.forEach((s,i)=>{if(i<JOBS.length&&f>=s[0]-6&&f<=s[1]+10)ci=i;});
     const inCity=f>=384&&f<=STOPS[JOBS.length-1][1]+14;O(ctitle,inCity?1:0);O(coop,ci>=0?1:0);
@@ -166,7 +180,7 @@ window.addEventListener('unhandledrejection',function(e){window.__diag('Error: '
           el.style.visibility=v?'visible':'hidden';el.style.transformOrigin='0 0';
           el.style.transform=`translate(${view.ox+RPAGE.x*view.s}px,${view.oy+RPAGE.y*view.s}px) scale(${kR},${RPAGE.h*view.s/850}) rotateY(${rot}deg)`;});
       }else{
-        bk.style.transform='none';const all=[];PAGES.forEach((_,j)=>{all.push(lp[j],rp[j]);});
+        bk.style.transform='none';const all=[];for(let j=0;j<N;j++)all.push(lp[j],rp[j]);
         const q=seg(p,P_BOOK0+.012,.985)*(all.length-1),qi2=Math.round(q);
         const sw=$('stage').clientWidth,sh=$('stage').clientHeight,k=Math.min(sw*.9/640,sh*.74/850),x=(sw-640*k)/2,y=sh*.13;
         all.forEach((el,j)=>{const v=j===qi2;el.style.visibility=v?'visible':'hidden';el.style.transformOrigin='0 0';el.style.transform=`translate(${x}px,${y}px) scale(${k})`;});
